@@ -132,24 +132,26 @@ def impose_trifold(pages, page_count, outer, paper="auto"):
     y_pad = (sheet_h - raw_h) / 2
 
     writer = PdfWriter()
-    for panel_indices in ([4, 5, 0], [1, 2, 3]):
-        sheet = PageObject.create_blank_page(width=sheet_w, height=sheet_h)
-        for col, idx in enumerate(panel_indices):
-            sheet.merge_transformed_page(
-                pages[idx],
-                Transformation().translate(x_pad + outer + col * page_w, y_pad + outer),
-            )
-        writer.add_page(sheet)
+    for base in range(0, len(pages), 6):
+        for panel_indices in ([4, 5, 0], [1, 2, 3]):
+            sheet = PageObject.create_blank_page(width=sheet_w, height=sheet_h)
+            for col, idx in enumerate(panel_indices):
+                sheet.merge_transformed_page(
+                    pages[base + idx],
+                    Transformation().translate(x_pad + outer + col * page_w, y_pad + outer),
+                )
+            writer.add_page(sheet)
 
     padded = len(pages) - page_count
     pad_note = f", {padded} blank page(s) added to reach multiple of 6" if padded else ""
-    print(f"Done — 2-sided trifold from {page_count} pages{pad_note}")
+    print(f"Done — {len(writer.pages)} trifold sheet side(s) from {page_count} pages{pad_note}")
     return writer
 
 
 def impose_fourfold(pages, page_count, outer, paper="auto"):
     """
-    Fourfold (quarter fold): 4 pages on one side of a single sheet.
+    Fourfold (quarter fold): 4 pages on one side of a single sheet
+    (one sheet per group of 4 pages).
     Layout when flat:
         top-left:     page 1  (right way up)
         top-right:    page 4  (upside down — reads correctly when folded)
@@ -170,29 +172,30 @@ def impose_fourfold(pages, page_count, outer, paper="auto"):
     ox = x_pad + outer
     oy = y_pad + outer
 
-    sheet = PageObject.create_blank_page(width=sheet_w, height=sheet_h)
-
-    # Bottom-left: page 2
-    sheet.merge_transformed_page(pages[1], Transformation().translate(ox, oy))
-    # Bottom-right: page 3
-    sheet.merge_transformed_page(pages[2], Transformation().translate(ox + page_w, oy))
-    # Top-left: page 1
-    sheet.merge_transformed_page(pages[0], Transformation().translate(ox, oy + page_h))
-    # Top-right: page 4, rotated 180° so it reads correctly after folding.
-    # Rotation is about the origin, so after rotate(180) the content sits in negative
-    # space; translating by (ox + 2*page_w, oy + 2*page_h) brings it into the
-    # top-right cell of the sheet.
-    sheet.merge_transformed_page(
-        pages[3],
-        Transformation().rotate(180).translate(ox + 2 * page_w, oy + 2 * page_h)
-    )
-
     writer = PdfWriter()
-    writer.add_page(sheet)
+    for base in range(0, len(pages), 4):
+        group = pages[base:base + 4]
+        sheet = PageObject.create_blank_page(width=sheet_w, height=sheet_h)
+
+        # Bottom-left: page 2
+        sheet.merge_transformed_page(group[1], Transformation().translate(ox, oy))
+        # Bottom-right: page 3
+        sheet.merge_transformed_page(group[2], Transformation().translate(ox + page_w, oy))
+        # Top-left: page 1
+        sheet.merge_transformed_page(group[0], Transformation().translate(ox, oy + page_h))
+        # Top-right: page 4, rotated 180° so it reads correctly after folding.
+        # Rotation is about the origin, so after rotate(180) the content sits in negative
+        # space; translating by (ox + 2*page_w, oy + 2*page_h) brings it into the
+        # top-right cell of the sheet.
+        sheet.merge_transformed_page(
+            group[3],
+            Transformation().rotate(180).translate(ox + 2 * page_w, oy + 2 * page_h)
+        )
+        writer.add_page(sheet)
 
     padded = len(pages) - page_count
     pad_note = f", {padded} blank page(s) added to reach multiple of 4" if padded else ""
-    print(f"Done — 1-side fourfold from {page_count} pages{pad_note}")
+    print(f"Done — {len(writer.pages)} fourfold sheet(s) from {page_count} pages{pad_note}")
     return writer
 
 

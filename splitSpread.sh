@@ -116,12 +116,20 @@ if [ "$booklet_flag" == "true" ]; then
         echo "Warning: Total output pages is not a multiple of 4. Booklet may not fold evenly."
     fi
 
-    # Generate booklet sequence
+    # Generate booklet sequence (same pairing as screen2zine.py impose_booklet:
+    # N,1 | 2,N-1 | N-2,3 | 4,N-3 ...)
     declare -a booklet_sequence
-    total_pairs=$((total_output_pages / 2))
-    for ((i=1, j=total_output_pages; i<=total_pairs; i++, j--)); do
-        booklet_sequence+=("$(printf "${output_dir}/${filename}-page-%04d.pdf" $j)")
-        booklet_sequence+=("$(printf "${output_dir}/${filename}-page-%04d.pdf" $i)")
+    lo=1
+    hi=$total_output_pages
+    while (( lo < hi )); do
+        booklet_sequence+=("$(printf "${output_dir}/${filename}-page-%04d.pdf" $hi)")
+        booklet_sequence+=("$(printf "${output_dir}/${filename}-page-%04d.pdf" $lo)")
+        ((lo++, hi--))
+        if (( lo < hi )); then
+            booklet_sequence+=("$(printf "${output_dir}/${filename}-page-%04d.pdf" $lo)")
+            booklet_sequence+=("$(printf "${output_dir}/${filename}-page-%04d.pdf" $hi)")
+            ((lo++, hi--))
+        fi
     done
 
     # Rename files in booklet order

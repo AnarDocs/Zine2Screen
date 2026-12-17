@@ -5,18 +5,20 @@
 # Function to install packages on Debian/Ubuntu
 install_debian() {
     sudo apt update
-    sudo apt install -y poppler-utils imagemagick ghostscript img2pdf
+    sudo apt install -y poppler-utils imagemagick ghostscript pdftk img2pdf python3-pip
+    python3 -m pip install --user pypdf || python3 -m pip install --user --break-system-packages pypdf
 }
 
 # Function to install packages on Redhat/Fedora
 install_redhat() {
     sudo yum install -y poppler-utils ImageMagick ghostscript pdftk
-    pip install img2pdf
+    pip install img2pdf pypdf
 }
 
 # Function to install packages on MacOS
 install_macos() {
-    brew install poppler imagemagick ghostscript img2pdf
+    brew install poppler imagemagick ghostscript pdftk-java img2pdf
+    python3 -m pip install --user pypdf || python3 -m pip install --user --break-system-packages pypdf
 }
 
 # Detect the operating system

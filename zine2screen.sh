@@ -124,14 +124,20 @@ for page in "${output_dir}"/*.png; do
     ((i++))
 done
 
+# Build the file list in numeric page order (a glob would sort 1, 10, 11, 2...)
+ordered_files=()
+for ((n = 1; n <= booklet_pages; n++)); do
+    ordered_files+=("${output_dir}/${input_stem}-screen-page_${n}.png")
+done
+
 # Convert images to PDF
 echo "Converting booklet images to screen PDF"
 output_pdf="${output_pdf:-${input_pdf%.*}-screen.pdf}"
 if command -v img2pdf &>/dev/null; then
-    img2pdf -o "$output_pdf" "${output_dir}"/*.png
+    img2pdf -o "$output_pdf" "${ordered_files[@]}"
 else
     # Convert PNG files to PDF using ImageMagick - doesn't work with default policy
-    convert -density $resolution "${output_dir}"/*.png "$output_pdf"
+    convert -density "$resolution" "${ordered_files[@]}" "$output_pdf"
 fi
 
 echo "Conversion and reordering complete."
