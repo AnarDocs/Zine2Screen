@@ -250,16 +250,29 @@ def convert_paper(pages, page_count, target_paper, scale_up=0.0):
         pw = float(page.mediabox.width)
         ph = float(page.mediabox.height)
         rotation = int(page.get('/Rotate', 0) or 0) % 360
-
-        if rotation in (90, 270) or (rotation == 0 and ph > pw):
-            # Portrait-stored landscape sheet — rotate into landscape first.
-            # rotate(-90) then translate(0, pw) maps (x,y) → (y, -x+pw),
-            # turning the portrait box (0..pw × 0..ph) into landscape (0..ph × 0..pw).
+        left = float(page.mediabox.left)
+        bottom = float(page.mediabox.bottom)
+        # merge_transformed_page ignores /Rotate, so apply it by hand. Each case
+        # maps the (origin-shifted) unrotated box into 0..eff_w x 0..eff_h as
+        # the page would be displayed.
+        shift = Transformation().translate(-left, -bottom)
+        if rotation == 90:
             eff_w, eff_h = ph, pw
-            base_t = Transformation().rotate(-90).translate(0, pw)
+            base_t = shift.rotate(-90).translate(0, pw)
+        elif rotation == 270:
+            eff_w, eff_h = ph, pw
+            base_t = shift.rotate(90).translate(ph, 0)
+        elif rotation == 180:
+            eff_w, eff_h = pw, ph
+            base_t = shift.rotate(180).translate(pw, ph)
+        elif ph > pw:
+            # Unrotated portrait page: treat as a portrait-stored landscape
+            # sheet and turn it into landscape.
+            eff_w, eff_h = ph, pw
+            base_t = shift.rotate(-90).translate(0, pw)
         else:
             eff_w, eff_h = pw, ph
-            base_t = Transformation()
+            base_t = shift
 
         scale = min(tw / eff_w, th / eff_h) * (1 + scale_up / 100)
         tx = (tw - eff_w * scale) / 2
