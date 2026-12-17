@@ -11,11 +11,12 @@ usage() {
     echo "  bookWiz -frombook   input.pdf [output.pdf]                Imposed booklet → reading-order pages"
     echo "  bookWiz -fromscan   input.pdf [output.pdf]                Scanned spreads → reading-order pages"
     echo "  bookWiz -scan2book  input.pdf [output.pdf] [flip]         Scanned spreads → imposed booklet"
-    echo "  bookWiz -toA4       input.pdf [output.pdf]                Rescale Letter-imposed booklet → A4"
-    echo "  bookWiz -toLetter   input.pdf [output.pdf]                Rescale A4-imposed booklet → Letter"
+    echo "  bookWiz -toA4       input.pdf [output.pdf] [--scale-up=N]  Rescale Letter-imposed booklet → A4"
+    echo "  bookWiz -toLetter   input.pdf [output.pdf] [--scale-up=N]  Rescale A4-imposed booklet → Letter"
     echo ""
-    echo "  flip   Rotate odd sheets 180° for short-edge duplex printers (booklet only)"
+    echo "  flip   Rotate even-numbered sheets 180° for short-edge duplex printers (booklet only)"
     echo "  half   Scale pages down by 1/√2 before imposition (A4→A5, A5→A6, etc.)"
+    echo "  --scale-up=N   With -toA4/-toLetter: scale up N% above the fit baseline, clipping into outer margins"
     exit 1
 }
 
@@ -32,16 +33,18 @@ if [ ! -f "$input" ]; then
     exit 1
 fi
 
-stem=$(basename "$input" .pdf)
+stem=$(basename "${input%.*}")
 output=""
 flip=false
 half=false
+scale_up_arg=""
 
 for arg in "$@"; do
     case "$arg" in
         flip|-flip) flip=true ;;
         half|-half) half=true ;;
-        *.pdf)      output="$arg" ;;
+        --scale-up=*) scale_up_arg="--scale-up ${arg#*=}" ;;
+        *.[pP][dD][fF]) output="$arg" ;;
         *)          echo "Unknown argument: $arg"; usage ;;
     esac
 done
@@ -102,13 +105,13 @@ case "$command" in
     -toA4)
         output="${output:-${stem}-A4.pdf}"
         echo "Converting $input → A4 imposed → $output"
-        python3 "$SCRIPT_DIR/screen2zine.py" "$input" -o "$output" --convert-to A4
+        python3 "$SCRIPT_DIR/screen2zine.py" "$input" -o "$output" --convert-to A4 $scale_up_arg
         ;;
 
     -toLetter)
         output="${output:-${stem}-letter.pdf}"
         echo "Converting $input → Letter imposed → $output"
-        python3 "$SCRIPT_DIR/screen2zine.py" "$input" -o "$output" --convert-to letter
+        python3 "$SCRIPT_DIR/screen2zine.py" "$input" -o "$output" --convert-to letter $scale_up_arg
         ;;
 
     *)

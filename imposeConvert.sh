@@ -25,7 +25,7 @@ for arg in "$@"; do
     case "$arg" in
         --scale-up=*) scale_up_arg="--scale-up ${arg#*=}" ;;
         --scale-up)   echo "Error: --scale-up requires a value (e.g. --scale-up=10)"; exit 1 ;;
-        *.pdf)
+        *.[pP][dD][fF])
             if [ -z "$input" ]; then input="$arg"
             else output="$arg"
             fi ;;
@@ -39,7 +39,7 @@ if [ ! -f "$input" ]; then
     exit 1
 fi
 
-stem=$(basename "$input" .pdf)
+stem=$(basename "${input%.*}")
 
 case "$direction" in
     -toA4)

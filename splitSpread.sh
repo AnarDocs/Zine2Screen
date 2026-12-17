@@ -1,5 +1,14 @@
 #!/bin/bash
 
+# ImageMagick 7 prefers "magick"; fall back to the legacy "convert"/"identify"
+if command -v magick >/dev/null 2>&1; then
+    IM_CONVERT=(magick)
+    IM_IDENTIFY=(magick identify)
+else
+    IM_CONVERT=(convert)
+    IM_IDENTIFY=(identify)
+fi
+
 # Default values
 resolution=150
 booklet_flag="false"
@@ -68,11 +77,15 @@ if [ "$extract_flag" == "true" ]; then
     echo "Extracting original pages: ${extract_pages[*]}"
     for p in "${extract_pages[@]}"; do
         padded_page=$(printf "%04d" "$p")
-        convert -density "$resolution" "$input_pdf[$((p-1))]" -quality 100 "${output_dir}/${filename}-orig-page-${padded_page}.pdf"
+        "${IM_CONVERT[@]}" -density "$resolution" "$input_pdf[$((p-1))]" -quality 100 "${output_dir}/${filename}-orig-page-${padded_page}.pdf"
     done
     echo "Extraction complete."
     exit 0
 fi
+
+# Scratch space for intermediate images (not the current directory)
+tmp_work=$(mktemp -d)
+trap 'rm -rf "$tmp_work"' EXIT
 
 # Get total pages in input PDF
 total_pages=$(pdfinfo "$input_pdf" | awk '/^Pages:/ {print $2}')
@@ -83,26 +96,26 @@ output_page_counter=1
 
 # Split pages
 for ((i = 0; i < total_pages; i++)); do
-    page_img="page-${i}.png"
-    convert -density "$resolution" "$input_pdf[$i]" -quality 100 "$page_img"
+    page_img="${tmp_work}/page-${i}.png"
+    "${IM_CONVERT[@]}" -density "$resolution" "$input_pdf[$i]" -quality 100 "$page_img"
 
     # Get image dimensions
-    width=$(identify -format "%w" "$page_img")
-    height=$(identify -format "%h" "$page_img")
+    width=$("${IM_IDENTIFY[@]}" -format "%w" "$page_img")
+    height=$("${IM_IDENTIFY[@]}" -format "%h" "$page_img")
     half_width=$((width / 2))
 
     # Crop left half
-    convert "$page_img" -crop "${half_width}x${height}+0+0" +repage "left-${i}.png"
-    convert "left-${i}.png" -density "$resolution" -quality 100 "$(printf "${output_dir}/${filename}-page-%04d.pdf" $output_page_counter)"
+    "${IM_CONVERT[@]}" "$page_img" -crop "${half_width}x${height}+0+0" +repage "${tmp_work}/left-${i}.png"
+    "${IM_CONVERT[@]}" "${tmp_work}/left-${i}.png" -density "$resolution" -quality 100 "$(printf "${output_dir}/${filename}-page-%04d.pdf" $output_page_counter)"
     ((output_page_counter++))
 
     # Crop right half
-    convert "$page_img" -crop "${half_width}x${height}+${half_width}+0" +repage "right-${i}.png"
-    convert "right-${i}.png" -density "$resolution" -quality 100 "$(printf "${output_dir}/${filename}-page-%04d.pdf" $output_page_counter)"
+    "${IM_CONVERT[@]}" "$page_img" -crop "$((width - half_width))x${height}+${half_width}+0" +repage "${tmp_work}/right-${i}.png"
+    "${IM_CONVERT[@]}" "${tmp_work}/right-${i}.png" -density "$resolution" -quality 100 "$(printf "${output_dir}/${filename}-page-%04d.pdf" $output_page_counter)"
     ((output_page_counter++))
 
     # Clean up temporary images
-    rm "$page_img" "left-${i}.png" "right-${i}.png"
+    rm "$page_img" "${tmp_work}/left-${i}.png" "${tmp_work}/right-${i}.png"
 done
 
 echo "Page splitting complete!"
@@ -166,14 +179,17 @@ if [ "$compile_flag" == "true" ]; then
 
     echo "Compilation complete!"
 
-    # If -f flag is set, rotate odd pages (1, 3, 5...) 180° in the compiled PDF
+    # If -f flag is set, rotate every even-numbered sheet side 180° (matches
+    # screen2zine.py --flip-even, for short-edge duplex). Each sheet side holds
+    # two consecutive pages, so rotate both pages of sides 2, 4, 6...
     if [ "$flip_flag" == "true" ]; then
-        echo "Flipping odd pages..."
+        echo "Flipping even sheet sides..."
         total_compiled=$((output_page_counter - 1))
         cat_args=()
         for ((i=1; i<=total_compiled; i++)); do
-            if (( i % 2 == 0 )); then
-                cat_args+=("${i}S")
+            side=$(( (i + 1) / 2 ))
+            if (( side % 2 == 0 )); then
+                cat_args+=("${i}south")
             else
                 cat_args+=("$i")
             fi

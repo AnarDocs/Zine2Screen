@@ -10,9 +10,18 @@ fi
 
 # Check if the required tools are installed
 command -v pdftoppm >/dev/null 2>&1 || { echo >&2 "pdftoppm is required but not installed. Aborting."; exit 1; }
-command -v convert >/dev/null 2>&1 || { echo >&2 "ImageMagick is required but not installed. Aborting."; exit 1; }
+command -v magick >/dev/null 2>&1 || command -v convert >/dev/null 2>&1 || { echo >&2 "ImageMagick is required but not installed. Aborting."; exit 1; }
 command -v gs >/dev/null 2>&1 || { echo >&2 "Ghostscript is required but not installed. Aborting."; exit 1; }
 command -v img2pdf >/dev/null 2>&1 || { echo >&2 "Img2PDF is missing but may be needed."; }
+
+# ImageMagick 7 prefers "magick"; fall back to the legacy "convert"/"identify"
+if command -v magick >/dev/null 2>&1; then
+    IM_CONVERT=(magick)
+    IM_IDENTIFY=(magick identify)
+else
+    IM_CONVERT=(convert)
+    IM_IDENTIFY=(identify)
+fi
 
 # Parse command-line options
 while getopts ":r:o:" opt; do
@@ -42,13 +51,10 @@ fi
 
 output_dir="$output_dir/images"
 
-if [[ -d "$output_dir" ]]; then
-  echo "Error: Directory \"$output_dir\" already exists. Exiting."
-  exit 1
-fi
-
-# Create output directory if it doesn't exist
+# Create the output directory if needed. If a previous run left images behind,
+# clear only the files this script generates so re-running works.
 mkdir -p "$output_dir"
+rm -f -- "$output_dir"/page-*.png "$output_dir/${input_stem}"-screen-page_*.png
 
 echo "Exporting PDF pages to PNG (this may take a few minutes)"
 # Convert each page of the PDF to PNG with optional resolution
@@ -107,9 +113,15 @@ echo "Booklet page arrangement: ${ordered_page_numbers[@]}"
 
 # Split each PNG image into left and right halves
 l=0
-for png_file in "${output_dir}"/*.png; do
+for png_file in "${output_dir}"/page-*.png; do
     filename=$(basename "$png_file")
-    convert "$png_file" -crop 50%x100% +repage "${output_dir}/${filename%.*}_%d.png"
+    # Split at floor(width/2) so odd-width pages give a left half one pixel
+    # narrower than the right, rather than depending on percentage rounding
+    width=$("${IM_IDENTIFY[@]}" -format "%w" "$png_file")
+    height=$("${IM_IDENTIFY[@]}" -format "%h" "$png_file")
+    half_width=$((width / 2))
+    "${IM_CONVERT[@]}" "$png_file" -crop "${half_width}x${height}+0+0" +repage "${output_dir}/${filename%.*}_0.png"
+    "${IM_CONVERT[@]}" "$png_file" -crop "$((width - half_width))x${height}+${half_width}+0" +repage "${output_dir}/${filename%.*}_1.png"
     echo "Splitting PDF page $((l + 1))"
     rm "$png_file"
     ((l++))
@@ -118,7 +130,7 @@ done
 echo "Reordering PNG pages into booklet order"
 # Reorder the pages
 i=0
-for page in "${output_dir}"/*.png; do
+for page in "${output_dir}"/page-*_[01].png; do
     mv "$page" "${output_dir}/${input_stem}-screen-page_${ordered_page_numbers[i]}.png"
     echo "Reordered page exported: $((i + 1)) of ${booklet_pages} (no. ${ordered_page_numbers[i]})"
     ((i++))
@@ -137,7 +149,7 @@ if command -v img2pdf &>/dev/null; then
     img2pdf -o "$output_pdf" "${ordered_files[@]}"
 else
     # Convert PNG files to PDF using ImageMagick - doesn't work with default policy
-    convert -density "$resolution" "${ordered_files[@]}" "$output_pdf"
+    "${IM_CONVERT[@]}" -density "$resolution" "${ordered_files[@]}" "$output_pdf"
 fi
 
 echo "Conversion and reordering complete."

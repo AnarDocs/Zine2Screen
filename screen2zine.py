@@ -56,6 +56,41 @@ def _resolve_paper(paper, need_w, need_h):
     return sw, sh
 
 
+def _normalize_pages(pages):
+    """Bake in /Rotate, move each page's MediaBox origin to (0, 0) and scale any
+    page whose size differs from the first page to fit it (centred).
+
+    The imposition code places pages by translation only and sizes everything
+    from pages[0], so cropped, rotated or mixed-size source pages would
+    otherwise be misplaced or clipped.
+    """
+    for page in pages:
+        if int(page.get("/Rotate", 0) or 0) % 360:
+            page.transfer_rotation_to_content()
+
+    ref_w = float(pages[0].mediabox.width)
+    ref_h = float(pages[0].mediabox.height)
+    out = []
+    for page in pages:
+        left = float(page.mediabox.left)
+        bottom = float(page.mediabox.bottom)
+        w = float(page.mediabox.width)
+        h = float(page.mediabox.height)
+        if abs(left) < 1e-6 and abs(bottom) < 1e-6 and abs(w - ref_w) < 0.5 and abs(h - ref_h) < 0.5:
+            out.append(page)
+            continue
+        scale = min(ref_w / w, ref_h / h)
+        tx = (ref_w - w * scale) / 2
+        ty = (ref_h - h * scale) / 2
+        fixed = PageObject.create_blank_page(width=ref_w, height=ref_h)
+        fixed.merge_transformed_page(
+            page,
+            Transformation().translate(-left, -bottom).scale(scale, scale).translate(tx, ty),
+        )
+        out.append(fixed)
+    return out
+
+
 def _blank(pages):
     return PageObject.create_blank_page(
         width=float(pages[0].mediabox.width),
@@ -308,6 +343,8 @@ def main():
             writer.write(f)
         print(f"→ {output_path}")
         return
+
+    pages = _normalize_pages(pages)
 
     if args.half:
         factor = 1 / math.sqrt(2)
